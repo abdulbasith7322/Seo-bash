@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="SEO Bash — Free website SEO audit tool. Analyse SEO, performance, accessibility and best practices.">
+<title>SEO Bash — Website SEO Analyzer</title>
+<style>
+:root{--bg:#0b1020;--panel:#151d32;--text:#f4f7ff;--muted:#9ba8c4;--lime:#c5f36a;--line:#293550}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+header{padding:24px 6%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:900}.logo span{color:var(--lime)}
+.tag{color:var(--muted);font-size:12px}
+main{max-width:1050px;margin:45px auto;padding:0 18px}
+.hero{text-align:center;margin-bottom:30px}
+h1{font-size:clamp(32px,6vw,54px);margin:12px 0}
+h1 span{color:var(--lime)}
+p{color:var(--muted);line-height:1.6}
+.search{background:var(--panel);padding:18px;border:1px solid var(--line);border-radius:16px;display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1;min-width:180px;padding:16px;border-radius:9px;border:1px solid var(--line);background:#0b1020;color:white;font-size:15px}
+button{background:var(--lime);color:#111827;border:0;padding:15px 22px;border-radius:9px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.note{font-size:12px;margin-top:10px}
+#status{margin:20px 0;color:var(--lime);text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:14px}
+.card h3{color:var(--muted);font-size:13px;margin:0}
+.score{font-size:40px;font-weight:800;margin:12px 0}
+.good{color:var(--lime)}.bad{color:#ff8585}
+#results{display:none}
+.finding{padding:13px 0;border-bottom:1px solid var(--line);line-height:1.5}
+footer{text-align:center;color:var(--muted);padding:40px 15px;font-size:12px}
+a{color:var(--lime)}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">SEO <span>BASH.</span></div>
+ <div class="tag">FREE WEBSITE SEO ANALYZER</div>
+</header>
+<main>
+ <section class="hero">
+  <div class="tag">SMARTER SEO STARTS HERE</div>
+  <h1>Understand your website.<br><span>Improve your rankings.</span></h1>
+  <p>Analyse your website's SEO, performance, accessibility and technical health in one place.</p>
+ </section>
+ <section class="search">
+  <input id="url" type="url" placeholder="https://example.com" aria-label="Website URL">
+  <button id="scan" onclick="audit()">Analyse Website</button>
+ </section>
+ <p class="note">Powered by Google PageSpeed Insights. Publicly accessible websites only. Analysis may take a little time.</p>
+ <div id="status" role="status"></div>
+ <section id="results">
+  <h2>Audit Results</h2>
+  <p id="site"></p>
+  <div class="grid" id="scores"></div>
+  <div class="card" style="margin-top:18px">
+   <h2>SEO Findings & Recommendations</h2>
+   <div id="findings"></div>
+  </div>
+  <button style="margin-top:18px" onclick="downloadReport()">Download Report</button>
+ </section>
+</main>
+<footer>SEO Bash © 2026 · Built for website owners, creators and marketers.</footer>
+<script>
+let reportText="";
+const categories=[
+ ["performance","Performance"],
+ ["seo","SEO"],
+ ["accessibility","Accessibility"],
+ ["best-practices","Best Practices"]
+];
+async function audit(){
+ let raw=document.getElementById("url").value.trim();
+ if(!raw){alert("Please enter a website URL.");return}
+ let target;
+ try{
+  target=new URL(raw.includes("://")?raw:"https://"+raw);
+  if(!["http:","https:"].includes(target.protocol))throw Error();
+ }catch(e){alert("Please enter a valid website URL.");return}
+ const btn=document.getElementById("scan");
+ const status=document.getElementById("status");
+ btn.disabled=true;
+ document.getElementById("results").style.display="none";
+ status.textContent="Analysing your website... Please wait.";
+ try{
+  const api="https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url="+encodeURIComponent(target.href)+"&category=PERFORMANCE&category=SEO&category=ACCESSIBILITY&category=BEST_PRACTICES";
+  const response=await fetch(api);
+  if(!response.ok)throw Error("Google PageSpeed could not analyse this website. Try again later.");
+  const data=await response.json();
+  const lighthouse=data.lighthouseResult;
+  if(!lighthouse)throw Error("No audit results were returned.");
+  const scores=categories.map(([key,label])=>{
+   const value=lighthouse.categories[key]?.score;
+   return {label,score:value===null||value===undefined?null:Math.round(value*100)};
+  });
+  document.getElementById("site").textContent="Website: "+target.href;
+  document.getElementById("scores").innerHTML=scores.map(item=>
+   `<div class="card"><h3>${item.label}</h3><div class="score ${item.score>=90?"good":item.score===null?"": "bad"}">${item.score===null?"N/A":item.score}</div><p>Score out of 100</p></div>`
+  ).join("");
+  const audits=lighthouse.audits;
+  const selected=["document-title","meta-description","http-status-code","is-crawlable","robots-txt","link-text","image-alt","viewport","largest-contentful-paint","cumulative-layout-shift","first-contentful-paint"];
+  let findings=[];
+  selected.forEach(key=>{
+   const item=audits[key];
+   if(item && item.score!==null && item.score<1){
+    findings.push({name:item.title,detail:item.displayValue||item.description,score:item.score});
+   }
+  });
+  if(!findings.length)findings.push({name:"No failed checks in the selected audits",detail:"Review the full Lighthouse report for additional opportunities.",score:1});
+  document.getElementById("findings").innerHTML=findings.map(f=>
+   `<div class="finding"><strong class="${f.score===1?"good":"bad"}">${f.score===1?"✓":"⚠"} ${f.name}</strong><br><span>${f.detail}</span></div>`
+  ).join("");
+  reportText="SEO BASH AUDIT REPORT\nWebsite: "+target.href+"\nDate: "+new Date().toLocaleString()+"\n\n";
+  scores.forEach(s=>reportText+=s.label+": "+(s.score===null?"N/A":s.score)+"/100\n");
+  reportText+="\nFINDINGS\n";
+  findings.forEach(f=>reportText+="- "+f.name+": "+f.detail+"\n");
+  document.getElementById("results").style.display="block";
+  status.textContent="Audit completed successfully.";
+ }catch(error){
+  status.textContent=error.message+" Check the URL and try again.";
+ }finally{btn.disabled=false}
+}
+function downloadReport(){
+ if(!reportText)return;
+ const file=new Blob([reportText],{type:"text/plain"});
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(file);
+ link.download="seo-bash-audit.txt";
+ link.click();
+ URL.revokeObjectURL(link.href);
+}
+</script>
+</body>
+</html>
